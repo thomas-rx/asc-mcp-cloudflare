@@ -1,51 +1,115 @@
-# Building a Remote MCP Server on Cloudflare (Without Auth)
+# `asc-mcp-cloudflare`
 
-This example allows you to deploy a remote MCP server that doesn't require authentication on Cloudflare Workers.
+Remote MCP server for App Store Connect, built for Cloudflare Workers.
 
-## Get started:
+This repository is intentionally not a 1:1 port of the Go CLI. Cloudflare’s MCP guidance favors focused tools over a giant API wrapper, so this server exposes release-oriented tools plus one raw API escape hatch.
 
-[![Deploy to Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cloudflare/ai/tree/main/demos/remote-mcp-authless)
+Related references:
 
-This will deploy your MCP server to a URL like: `remote-mcp-server-authless.<your-account>.workers.dev/sse`
+- Cloudflare MCP overview: https://developers.cloudflare.com/agents/model-context-protocol/
+- Cloudflare tools guidance: https://developers.cloudflare.com/agents/model-context-protocol/tools/
+- App Store Connect API mirror: https://sosumi.ai/documentation/appstoreconnectapi/
+- Design note: [docs/design.md](./docs/design.md)
 
-Alternatively, you can use the command line below to get the remote MCP Server created on your local machine:
+## Tool surface
+
+- `validate_credentials`
+- `find_apps`
+- `list_builds`
+- `list_testflight_groups`
+- `list_app_store_versions`
+- `list_review_submissions`
+- `get_release_status`
+- `app_store_connect_request`
+
+## Worker secrets
+
+Set these secrets before local or remote use:
+
+- `ASC_KEY_ID`
+- `ASC_ISSUER_ID`
+- one of:
+    - `ASC_PRIVATE_KEY`
+    - `ASC_PRIVATE_KEY_B64`
+
+Optional:
+
+- `ASC_API_BASE_URL`
+- `ASC_TOKEN_AUDIENCE`
+
+For local development, using base64 is easier than pasting a multiline PEM into `.dev.vars`.
+
+Example:
 
 ```bash
-npm create cloudflare@latest -- my-mcp-server --template=cloudflare/ai/demos/remote-mcp-authless
+base64 -i /path/to/AuthKey_ABC123.p8 | tr -d '\n'
 ```
 
-## Customizing your MCP Server
+Then put the value into `.dev.vars` as `ASC_PRIVATE_KEY_B64`.
 
-To add your own [tools](https://developers.cloudflare.com/agents/model-context-protocol/tools/) to the MCP server, define each tool inside the `init()` method of `src/index.ts` using `this.server.tool(...)`.
+## Local development
 
-## Connect to Cloudflare AI Playground
+```bash
+npm install
+npm run cf-typegen
+npm run dev
+```
 
-You can connect to your MCP server from the Cloudflare AI Playground, which is a remote MCP client:
+The MCP endpoint is:
 
-1. Go to https://playground.ai.cloudflare.com/
-2. Enter your deployed MCP server URL (`remote-mcp-server-authless.<your-account>.workers.dev/sse`)
-3. You can now use your MCP tools directly from the playground!
+```text
+http://127.0.0.1:8787/mcp
+```
 
-## Connect Claude Desktop to your MCP server
+The root URL returns a small JSON status document:
 
-You can also connect to your remote MCP server from local MCP clients, by using the [mcp-remote proxy](https://www.npmjs.com/package/mcp-remote).
+```text
+http://127.0.0.1:8787/
+```
 
-To connect to your MCP server from Claude Desktop, follow [Anthropic's Quickstart](https://modelcontextprotocol.io/quickstart/user) and within Claude Desktop go to Settings > Developer > Edit Config.
+## Deploy
 
-Update with this configuration:
+```bash
+wrangler secret put ASC_KEY_ID
+wrangler secret put ASC_ISSUER_ID
+wrangler secret put ASC_PRIVATE_KEY
+npm run deploy
+```
+
+If you prefer base64 secrets:
+
+```bash
+wrangler secret put ASC_PRIVATE_KEY_B64
+```
+
+## Connect a client
+
+Example with `mcp-remote`:
 
 ```json
 {
 	"mcpServers": {
-		"calculator": {
+		"asc-cloudflare": {
 			"command": "npx",
-			"args": [
-				"mcp-remote",
-				"http://localhost:8787/sse" // or remote-mcp-server-authless.your-account.workers.dev/sse
-			]
+			"args": ["mcp-remote", "https://your-worker.your-subdomain.workers.dev/mcp"]
 		}
 	}
 }
 ```
 
-Restart Claude and you should see the tools become available.
+## Checks
+
+```bash
+npm run format
+npm run lint
+npm run cf-typegen
+npm run type-check
+npm run check
+```
+
+## Scope and limitations
+
+- This server is Cloudflare-native and calls App Store Connect directly.
+- It does not run the Go CLI binary inside Workers.
+- It covers the common discovery and release-status paths first.
+- `app_store_connect_request` exists for unsupported endpoints, but the focused tools should be preferred.
